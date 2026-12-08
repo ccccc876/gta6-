@@ -11,8 +11,8 @@
     pendingCoords: null,
     activeSpotId: null,
     authMode: 'login',
-    mapImage: '/assets/leonida-map-v3.jpg',
-    mapVersion: 'v3',
+    mapImage: '/assets/leonida-map-v4.jpg',
+    mapVersion: 'v4',
     mapOverlay: null
   };
 
@@ -78,12 +78,12 @@
   const MAP_BOUNDS = [[0, 0], [MAP_H, MAP_W]];
 
   async function initMap() {
-    // 读取当前底图版本（失败则回退到默认 v3）
+    // 读取当前底图版本（失败则回退到默认 v4）
     try {
       const r = await api('/api/settings');
       if (r.map && r.map.file) {
         state.mapImage = r.map.file;
-        state.mapVersion = r.mapVersion || 'v3';
+        state.mapVersion = r.mapVersion || 'v4';
       }
     } catch (e) { /* 使用默认 */ }
 
@@ -519,8 +519,9 @@
   /* ---------------- 地图设置（底图版本切换） ---------------- */
   const MAP_VERSION_META = {
     v1: { name: '经典版', res: '3200 × 4377', desc: '原来的地图底图，文件小、加载快', file: '/assets/leonida-map-v1.jpg' },
-    v2: { name: '官方高清版', res: '5775 × 7900', desc: 'Rockstar 官方原图，放大后建筑和道路更清晰', file: '/assets/leonida-map-v2.jpg' },
-    v3: { name: '超清卫星版', res: '8704 × 11264', desc: 'GTADB 超清卫星影像，建筑与道路细节最丰富，放大更清晰（推荐）', file: '/assets/leonida-map-v3.jpg' }
+    v2: { name: '官方高清版', res: '5775 × 7900', desc: 'Rockstar 官方原图，带地名标注，放大更清晰', file: '/assets/leonida-map-v2.jpg' },
+    v3: { name: '超清地形版', res: '8704 × 11264', desc: 'GTADB 超清地形图，地形与路网细节丰富', file: '/assets/leonida-map-v3.jpg' },
+    v4: { name: '超清卫星版', res: '8704 × 11264', desc: 'GTADB 超清卫星影像，真实俯视建筑细节，放大最清晰（推荐）', file: '/assets/leonida-map-v4.jpg' }
   };
   async function loadMapSettings() {
     const box = $('mapVersionList');

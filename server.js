@@ -63,14 +63,15 @@ function writeJSON(file, data) {
 let users = readJSON(USERS_FILE, []);
 let spots = readJSON(SPOTS_FILE, []);
 let sessions = readJSON(SESSIONS_FILE, {});
-// 底图版本设置：默认使用超清卫星版 v3
+// 底图版本设置：默认使用超清卫星版 v4
 const MAP_VERSIONS = {
   v1: { id: 'v1', name: '经典版', file: '/assets/leonida-map-v1.jpg', width: 3200, height: 4377, desc: '原 3200×4377 地图' },
   v2: { id: 'v2', name: '官方高清版', file: '/assets/leonida-map-v2.jpg', width: 5775, height: 7900, desc: 'Rockstar 官方 5775×7900 地图，放大更清晰' },
-  v3: { id: 'v3', name: '超清卫星版', file: '/assets/leonida-map-v3.jpg', width: 8704, height: 11264, desc: 'GTADB 超清卫星影像 8704×11264，建筑与道路细节最丰富（推荐）' }
+  v3: { id: 'v3', name: '超清地形版', file: '/assets/leonida-map-v3.jpg', width: 8704, height: 11264, desc: 'GTADB 超清地形图 8704×11264，地形与路网细节丰富' },
+  v4: { id: 'v4', name: '超清卫星版', file: '/assets/leonida-map-v4.jpg', width: 8704, height: 11264, desc: 'GTADB 超清卫星影像 8704×11264，真实俯视建筑细节（推荐）' }
 };
 let settings = readJSON(SETTINGS_FILE, {});
-if (!MAP_VERSIONS[settings.mapVersion]) settings.mapVersion = 'v3';
+if (!MAP_VERSIONS[settings.mapVersion]) settings.mapVersion = 'v4';
 
 /* ---------------- 数据迁移（兼容旧数据） ---------------- */
 const scrypt = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString('hex');
@@ -401,7 +402,7 @@ app.post('/api/spots/:id/like', requireAuth, (req, res) => {
 
 /* ---------------- 管理员 API ---------------- */
 
-// 管理员：切换底图版本（v1 经典 / v2 官方高清 / v3 超清卫星）
+// 管理员：切换底图版本（v1 经典 / v2 官方高清 / v3 超清地形 / v4 超清卫星）
 app.post('/api/admin/settings/map-version', requireAdmin, (req, res) => {
   const version = (req.body?.version || '').trim();
   if (!MAP_VERSIONS[version]) return res.status(400).json({ error: '未知的底图版本' });
