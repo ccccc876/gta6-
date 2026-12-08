@@ -1,0 +1,24 @@
+# 依赖
+node_modules/
+
+# 运行时数据（含用户隐私与会话，不进版本库）
+data/*.json
+
+# 用户上传的照片
+public/uploads/*
+!public/uploads/.gitkeep
+
+# 管理员凭据（首次启动随机生成）
+data/admin-credentials.json
+
+# 日志与临时文件
+*.log
+cookies.txt
+
+# 临时素材（原始海报、测试图、截图等）
+_assets/
+*.zip
+
+# 系统文件
+.DS_Store
+Thumbs.db

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LEONIDA 机位地图 · GTA6 拍照留言系统</title>
+  <link rel="stylesheet" href="/vendor/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">L</div>
+      <div class="brand-text">
+        <div class="brand-title">LEONIDA <span>机位地图</span></div>
+        <div class="brand-sub">GTA VI · 玩家拍照指引社区</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="browse-badge" id="browseBadge" title="未登录时仅可浏览">
+        <span class="dot"></span> 浏览模式
+      </div>
+      <div id="authArea">
+        <button class="btn btn-ghost" id="btnLogin">登录</button>
+        <button class="btn btn-primary" id="btnRegister">注册</button>
+      </div>
+      <div id="userArea" style="display:none">
+        <button class="btn btn-ghost" id="btnMySpots">📋 我的机位</button>
+        <button class="btn btn-ghost" id="btnAdmin" style="display:none">🛡️ 管理后台</button>
+        <div class="user-chip" id="userChip"></div>
+        <button class="btn btn-ghost" id="btnLogout">登出</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主体 -->
+  <main class="layout">
+    <!-- 侧边栏 -->
+    <aside class="sidebar">
+      <div class="side-head">
+        <div class="side-title">拍照机位</div>
+        <div class="side-count" id="spotCount">0 个机位</div>
+      </div>
+      <div class="side-toolbar">
+        <input type="text" id="searchInput" class="search-input" placeholder="搜索区域 / 标题 / 标签...">
+        <select id="regionFilter" class="region-filter">
+          <option value="">全部区域</option>
+        </select>
+      </div>
+      <div class="spot-list" id="spotList">
+        <div class="empty-state">加载中...</div>
+      </div>
+      <div class="side-footer" id="sideFooter">
+        <button class="btn btn-accent btn-block" id="btnAddSpot">
+          <span class="plus">＋</span> 添加拍照机位
+        </button>
+        <div class="hint" id="addHint">登录后可在地图上标记你的独家机位，发布后需管理员审核通过才会展示</div>
+      </div>
+    </aside>
+
+    <!-- 地图 -->
+    <section class="map-section">
+      <div id="map"></div>
+      <div class="map-overlay-top">
+        <div class="map-tip">
+          <span class="tip-icon">📷</span>
+          点击地图上的 <b>相机图标</b> 查看拍照指引
+        </div>
+        <div class="map-controls-hint">滚轮缩放 · 拖拽平移 · 双击放大</div>
+      </div>
+      <div class="add-mode-banner" id="addModeBanner" style="display:none">
+        <span>📍 添加模式：点击地图选择机位坐标</span>
+        <button class="btn btn-ghost btn-sm" id="btnCancelAdd">取消</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- 机位详情弹窗 -->
+  <div class="modal-backdrop" id="detailModal" style="display:none">
+    <div class="modal detail-modal">
+      <button class="modal-close" data-close="detailModal">×</button>
+      <div id="detailContent"></div>
+    </div>
+  </div>
+
+  <!-- 认证弹窗 -->
+  <div class="modal-backdrop" id="authModal" style="display:none">
+    <div class="modal auth-modal">
+      <button class="modal-close" data-close="authModal">×</button>
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-tab="login">登录</button>
+        <button class="auth-tab" data-tab="register">注册</button>
+      </div>
+      <form id="authForm">
+        <div class="form-group">
+          <label>用户名</label>
+          <input type="text" id="authUsername" autocomplete="username" placeholder="请输入用户名" required>
+        </div>
+        <div class="form-group">
+          <label>密码</label>
+          <input type="password" id="authPassword" autocomplete="current-password" placeholder="至少 6 位密码" required>
+        </div>
+        <div class="form-error" id="authError"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="authSubmit">登录</button>
+      </form>
+      <div class="auth-foot" id="authFoot">还没有账号？<a href="#" id="switchToRegister">立即注册</a></div>
+    </div>
+  </div>
+
+  <!-- 添加机位弹窗 -->
+  <div class="modal-backdrop" id="addModal" style="display:none">
+    <div class="modal add-modal">
+      <button class="modal-close" data-close="addModal">×</button>
+      <div class="modal-heading">
+        <h2>📷 添加拍照机位</h2>
+        <p>分享你的独家机位，帮助其他玩家拍出美照</p>
+      </div>
+      <form id="addForm">
+        <div class="coord-preview" id="coordPreview"></div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>所属区域</label>
+            <input type="text" id="spotRegion" placeholder="如 Vice City" required>
+          </div>
+          <div class="form-group">
+            <label>机位标题</label>
+            <input type="text" id="spotTitle" placeholder="给你的机位起个名字" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>拍照指引 <span class="label-note">（怎么拍才好看）</span></label>
+          <textarea id="spotDesc" rows="3" placeholder="描述具体位置、拍摄角度、时间建议等..." required></textarea>
+        </div>
+        <div class="form-group">
+          <label>小贴士</label>
+          <input type="text" id="spotTip" placeholder="如：黄金时段 18:00，低角度仰拍">
+        </div>
+        <div class="form-group">
+          <label>标签 <span class="label-note">（最多 5 个，用逗号分隔）</span></label>
+          <input type="text" id="spotTags" placeholder="日落, 海滩, 城市天际线">
+        </div>
+        <div class="form-group">
+          <label>上传照片</label>
+          <div class="upload-box" id="uploadBox">
+            <input type="file" id="spotImage" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+            <div class="upload-placeholder" id="uploadPlaceholder">
+              <span class="upload-icon">🖼️</span>
+              <span>点击上传你的实拍照片（选填，最大 5MB）</span>
+            </div>
+            <img id="uploadPreview" style="display:none" alt="预览">
+          </div>
+        </div>
+        <div class="form-error" id="addError"></div>
+        <button type="submit" class="btn btn-accent btn-block" id="addSubmit">发布机位</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 我的机位弹窗 -->
+  <div class="modal-backdrop" id="mySpotsModal" style="display:none">
+    <div class="modal my-spots-modal">
+      <button class="modal-close" data-close="mySpotsModal">×</button>
+      <div class="modal-heading">
+        <h2>📋 我的机位 · 审核进度</h2>
+        <p>在这里查看你发布的机位审核状态。只有通过审核的机位才会展示在地图上。</p>
+      </div>
+      <div class="review-stats" id="myReviewStats"></div>
+      <div class="my-spot-list" id="mySpotList">
+        <div class="empty-state">加载中...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 管理员后台弹窗 -->
+  <div class="modal-backdrop" id="adminModal" style="display:none">
+    <div class="modal admin-modal">
+      <button class="modal-close" data-close="adminModal">×</button>
+      <div class="admin-head">
+        <div>
+          <h2>🛡️ 管理后台</h2>
+          <p>审核玩家上传的机位，管理玩家账号</p>
+        </div>
+        <div class="admin-stats" id="adminStats"></div>
+      </div>
+      <div class="admin-tabs">
+        <button class="admin-tab active" data-admin-tab="spots">机位审核</button>
+        <button class="admin-tab" data-admin-tab="users">玩家账号</button>
+      </div>
+      <div class="admin-panel" id="adminPanelSpots">
+        <div class="admin-filter">
+          <button class="filter-btn active" data-status="pending">待审核</button>
+          <button class="filter-btn" data-status="approved">已通过</button>
+          <button class="filter-btn" data-status="rejected">已拒绝</button>
+          <button class="filter-btn" data-status="">全部</button>
+        </div>
+        <div class="admin-list" id="adminSpotList"><div class="empty-state">加载中...</div></div>
+      </div>
+      <div class="admin-panel" id="adminPanelUsers" style="display:none">
+        <div class="admin-list" id="adminUserList"><div class="empty-state">加载中...</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 审核拒绝弹窗 -->
+  <div class="modal-backdrop" id="rejectModal" style="display:none">
+    <div class="modal reject-modal">
+      <button class="modal-close" data-close="rejectModal">×</button>
+      <div class="modal-heading">
+        <h2>拒绝机位</h2>
+        <p id="rejectTargetTitle"></p>
+      </div>
+      <div class="form-group">
+        <label>拒绝原因</label>
+        <textarea id="rejectReason" rows="3" placeholder="请说明拒绝原因，玩家会在审核进度中看到"></textarea>
+      </div>
+      <label class="checkbox-label">
+        <input type="checkbox" id="rejectViolation"> 标记为违规（累计 3 次违规将自动封禁该账号）
+      </label>
+      <div class="form-error" id="rejectError"></div>
+      <button class="btn btn-danger btn-block" id="btnConfirmReject">确认拒绝</button>
+    </div>
+  </div>
+
+  <!-- 封禁弹窗 -->
+  <div class="modal-backdrop" id="banModal" style="display:none">
+    <div class="modal reject-modal">
+      <button class="modal-close" data-close="banModal">×</button>
+      <div class="modal-heading">
+        <h2>封禁账号</h2>
+        <p id="banTargetTitle"></p>
+      </div>
+      <div class="form-group">
+        <label>封禁原因</label>
+        <textarea id="banReason" rows="3" placeholder="请说明封禁原因"></textarea>
+      </div>
+      <div class="form-error" id="banError"></div>
+      <button class="btn btn-danger btn-block" id="btnConfirmBan">确认封禁</button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script src="/vendor/leaflet.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

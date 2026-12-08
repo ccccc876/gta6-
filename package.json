@@ -1,0 +1,14 @@
+{
+  "name": "gta6-photo-map",
+  "version": "1.0.0",
+  "description": "GTA6 Leonida 拍照机位留言地图 - 全栈系统",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.0.2"
+  }
+}
