@@ -358,6 +358,22 @@ a { color: var(--cyan); text-decoration: none; }
 .admin-list::-webkit-scrollbar { width: 6px; }
 .admin-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 
+/* 地图设置 */
+.map-settings h3 { font-size: 15px; margin: 0 0 6px; color: var(--text); }
+.map-settings-tip { color: var(--text-dim); font-size: 12px; line-height: 1.6; margin: 0 0 16px; }
+.map-version-list { display: flex; flex-direction: column; gap: 10px; }
+.map-version-card {
+  display: flex; align-items: center; gap: 12px; padding: 14px;
+  background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;
+}
+.map-version-card.active { border-color: var(--cyan); background: rgba(0, 200, 220, 0.08); }
+.map-version-info { flex: 1; min-width: 0; }
+.map-version-name { font-weight: 600; font-size: 14px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.map-version-badge { font-size: 10px; padding: 2px 7px; border-radius: 10px; background: var(--cyan); color: #04202a; font-weight: 700; }
+.map-version-desc { font-size: 12px; color: var(--text-dim); margin-top: 4px; line-height: 1.5; }
+.map-version-res { font-size: 11px; color: var(--cyan); margin-top: 4px; }
+.map-version-thumb { width: 54px; height: 72px; object-fit: cover; border-radius: 5px; border: 1px solid var(--border); background: var(--panel); flex-shrink: 0; }
+
 .admin-spot-card {
   display: flex; gap: 12px; padding: 12px; margin-bottom: 10px;
   background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px;

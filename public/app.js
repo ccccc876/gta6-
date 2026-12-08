@@ -10,7 +10,10 @@
     addMode: false,
     pendingCoords: null,
     activeSpotId: null,
-    authMode: 'login'
+    authMode: 'login',
+    mapImage: '/assets/leonida-map-v3.jpg',
+    mapVersion: 'v3',
+    mapOverlay: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -23,6 +26,18 @@
     clearTimeout(el._t);
     el._t = setTimeout(() => el.className = 'toast', 2600);
   }
+  // WorkBuddy 分享链接形如 ?sharecode=xxx，其代理要求每个请求都带上该参数，
+  // 否则返回“链接不完整”页面而非 API 响应。fetch 相对路径不会自动带上，
+  // 因此这里统一注入；本地 localhost / 自有域名下没有该参数，行为不变。
+  function withSharecode(url) {
+    try {
+      const sc = new URLSearchParams(location.search).get('sharecode');
+      if (!sc) return url;
+      return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + encodeURIComponent(sc);
+    } catch (e) { return url; }
+  }
+  // 图片等静态资源同样要带 sharecode，否则分享链接下会被代理拦截成错误页
+  window.WB_sc_url = withSharecode;
   async function api(url, options) {
     const opt = Object.assign({ credentials: 'same-origin' }, options || {});
     if (opt.body && !(opt.body instanceof FormData)) {
@@ -35,7 +50,7 @@
     opt.signal = ctrl.signal;
     let res;
     try {
-      res = await fetch(url, opt);
+      res = await fetch(withSharecode(url), opt);
     } catch (e) {
       if (e.name === 'AbortError') throw new Error('连接服务器超时，请确认服务已启动（npm start）后重试');
       throw new Error('无法连接服务器，请确认服务已启动（npm start）后刷新页面重试');
@@ -43,7 +58,9 @@
       clearTimeout(timer);
     }
     let data;
-    try { data = await res.json(); } catch (e) { data = {}; }
+    try { data = await res.json(); } catch (e) {
+      throw new Error('服务器返回了非预期内容，请确认访问的是完整分享链接（含 sharecode 参数）');
+    }
     if (!res.ok) throw new Error(data.error || '请求失败');
     return data;
   }
@@ -55,28 +72,39 @@
   }
 
   /* ---------------- 地图 ---------------- */
-  function initMap() {
-    // 使用 Simple CRS，图片宽 3200、高 4377
-    const W = 3200, H = 4377;
+  // 逻辑坐标固定用 3200×4377：两版底图宽高比几乎一致，机位以百分比存储，
+  // 因此切换底图只需换图片 URL，不必改动任何坐标换算逻辑。
+  const MAP_W = 3200, MAP_H = 4377;
+  const MAP_BOUNDS = [[0, 0], [MAP_H, MAP_W]];
+
+  async function initMap() {
+    // 读取当前底图版本（失败则回退到默认 v3）
+    try {
+      const r = await api('/api/settings');
+      if (r.map && r.map.file) {
+        state.mapImage = r.map.file;
+        state.mapVersion = r.mapVersion || 'v3';
+      }
+    } catch (e) { /* 使用默认 */ }
+
     const map = L.map('map', {
       crs: L.CRS.Simple,
       minZoom: -1,
-      maxZoom: 3,
+      maxZoom: 5,
       zoomControl: true,
       attributionControl: false
     });
-    const bounds = [[0, 0], [H, W]];
-    L.imageOverlay('/assets/leonida-map.jpg', bounds, {
+    state.mapOverlay = L.imageOverlay(withSharecode(state.mapImage), MAP_BOUNDS, {
       alt: 'GTA6 Leonida 官方地图',
       interactive: true
     }).addTo(map);
-    map.fitBounds(bounds);
-    map.setMaxBounds([[H * -0.15, W * -0.15], [H * 1.15, W * 1.15]]);
+    map.fitBounds(MAP_BOUNDS);
+    map.setMaxBounds([[MAP_H * -0.15, MAP_W * -0.15], [MAP_H * 1.15, MAP_W * 1.15]]);
 
     map.on('click', (e) => {
       if (!state.addMode) return;
-      const x = Math.max(0, Math.min(100, e.latlng.lng / W * 100));
-      const y = Math.max(0, Math.min(100, e.latlng.lat / H * 100));
+      const x = Math.max(0, Math.min(100, e.latlng.lng / MAP_W * 100));
+      const y = Math.max(0, Math.min(100, e.latlng.lat / MAP_H * 100));
       state.pendingCoords = { x, y };
       $('coordPreview').textContent = `已选择坐标：X ${x.toFixed(1)}% · Y ${y.toFixed(1)}%（第 ${String.fromCharCode(65 + Math.floor(y / 100 * 13))} 行 / ${Math.floor(x / 100 * 9) + 1} 列附近）`;
       state.addMode = false;
@@ -87,8 +115,15 @@
     state.map = map;
   }
 
+  // 切换底图版本：替换 imageOverlay 的图片地址，坐标体系不变
+  function applyMapImage(file) {
+    if (!state.mapOverlay || !state.map) return;
+    state.mapOverlay.setUrl(withSharecode(file));
+    state.mapImage = file;
+  }
+
   function latlngFor(x, y) {
-    return [(y / 100) * 4377, (x / 100) * 3200];
+    return [(y / 100) * MAP_H, (x / 100) * MAP_W];
   }
 
   function renderMarkers() {
@@ -129,7 +164,7 @@
       <div class="spot-card ${state.activeSpotId === s.id ? 'active' : ''}" data-id="${s.id}">
         <div class="spot-likes">❤️ ${s.likes.length}</div>
         <div class="spot-card-head">
-          <div class="spot-thumb">${s.image ? `<img src="${s.image}" alt="">` : '📷'}</div>
+          <div class="spot-thumb">${s.image ? `<img src="${withSharecode(s.image)}" alt="">` : '📷'}</div>
           <div class="spot-meta">
             <div class="spot-title">${escapeHtml(s.title)}</div>
             <div class="spot-region">${escapeHtml(s.region)}</div>
@@ -170,7 +205,7 @@
     if (!s) return;
     const liked = state.user && s.likes.includes(state.user.id);
     $('detailContent').innerHTML = `
-      ${s.image ? `<img class="detail-image" src="${s.image}" alt="${escapeHtml(s.title)}">` : ''}
+      ${s.image ? `<img class="detail-image" src="${withSharecode(s.image)}" alt="${escapeHtml(s.title)}">` : ''}
       <div class="detail-body">
         <div class="detail-region">📍 ${escapeHtml(s.region)}</div>
         <h2 class="detail-title">${escapeHtml(s.title)}</h2>
@@ -198,7 +233,7 @@
     });
     const del = $('btnDelete');
     if (del) del.addEventListener('click', async () => {
-      if (!confirm('确定删除这个机位吗？此操作不可撤销。')) return;
+      if (!await askConfirm('确定删除这个机位吗？此操作不可撤销。')) return;
       try {
         await api(`/api/spots/${id}`, { method: 'DELETE' });
         toast('已删除', 'ok');
@@ -264,6 +299,36 @@
 
   function closeModal(id) { $(id).style.display = 'none'; }
 
+  // 用自定义弹窗替代原生 confirm —— 原生 confirm 在 iframe 沙箱预览中会被拦截，
+  // 导致点击删除后流程直接中断（表现为“删不掉”）。返回 Promise<boolean>。
+  function askConfirm(message, opts) {
+    opts = opts || {};
+    return new Promise(resolve => {
+      const modal = $('confirmModal');
+      const okBtn = $('btnConfirmOk');
+      const cancelBtn = $('btnConfirmCancel');
+      const msgEl = $('confirmMessage');
+      if (!modal || !okBtn || !cancelBtn) { resolve(false); return; }
+      msgEl.textContent = message || '';
+      okBtn.textContent = opts.okText || '确定';
+      cancelBtn.textContent = opts.cancelText || '取消';
+      if (opts.danger === false) { okBtn.classList.remove('btn-danger'); okBtn.classList.add('btn-ok'); }
+      else { okBtn.classList.add('btn-danger'); okBtn.classList.remove('btn-ok'); }
+      modal.style.display = 'flex';
+      let done = false;
+      const finish = val => {
+        if (done) return;
+        done = true;
+        modal.style.display = 'none';
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+        resolve(val);
+      };
+      okBtn.onclick = () => finish(true);
+      cancelBtn.onclick = () => finish(false);
+    });
+  }
+
   /* ---------------- 我的机位 · 审核进度 ---------------- */
   const STATUS = {
     pending: { text: '审核中', cls: 'pending', icon: '⏳' },
@@ -311,7 +376,7 @@
         const st = STATUS[s.status] || STATUS.pending;
         return `
           <div class="my-spot-item">
-            <div class="my-spot-thumb">${s.image ? `<img src="${s.image}" alt="">` : '📷'}</div>
+            <div class="my-spot-thumb">${s.image ? `<img src="${withSharecode(s.image)}" alt="">` : '📷'}</div>
             <div class="my-spot-info">
               <div class="my-spot-title">${escapeHtml(s.title)} <span class="status-badge ${st.cls}">${st.icon} ${st.text}</span></div>
               <div class="my-spot-region">📍 ${escapeHtml(s.region)}</div>
@@ -361,7 +426,7 @@
         const st = STATUS[s.status] || STATUS.pending;
         return `
           <div class="admin-spot-card">
-            <div class="admin-spot-img">${s.image ? `<img src="${s.image}" alt="">` : '📷'}</div>
+            <div class="admin-spot-img">${s.image ? `<img src="${withSharecode(s.image)}" alt="">` : '📷'}</div>
             <div class="admin-spot-body">
               <div class="admin-spot-title">${escapeHtml(s.title)} <span class="status-badge ${st.cls}">${st.text}</span></div>
               <div class="admin-spot-meta">by ${escapeHtml(s.author)} · ${escapeHtml(s.region)} · ${new Date(s.createdAt).toLocaleString('zh-CN')}</div>
@@ -398,7 +463,7 @@
         $('rejectModal').style.display = 'flex';
       }));
       $('adminSpotList').querySelectorAll('[data-delete]').forEach(b => b.addEventListener('click', async () => {
-        if (!confirm('确定删除这个机位吗？此操作不可撤销。')) return;
+        if (!await askConfirm('确定删除这个机位吗？此操作不可撤销。')) return;
         try {
           await api(`/api/spots/${b.dataset.delete}`, { method: 'DELETE' });
           toast('已删除', 'ok');
@@ -451,6 +516,47 @@
     } catch (e) { $('adminUserList').innerHTML = `<div class="empty-state">${escapeHtml(e.message)}</div>`; }
   }
 
+  /* ---------------- 地图设置（底图版本切换） ---------------- */
+  const MAP_VERSION_META = {
+    v1: { name: '经典版', res: '3200 × 4377', desc: '原来的地图底图，文件小、加载快', file: '/assets/leonida-map-v1.jpg' },
+    v2: { name: '官方高清版', res: '5775 × 7900', desc: 'Rockstar 官方原图，放大后建筑和道路更清晰', file: '/assets/leonida-map-v2.jpg' },
+    v3: { name: '超清卫星版', res: '8704 × 11264', desc: 'GTADB 超清卫星影像，建筑与道路细节最丰富，放大更清晰（推荐）', file: '/assets/leonida-map-v3.jpg' }
+  };
+  async function loadMapSettings() {
+    const box = $('mapVersionList');
+    if (!box) return;
+    box.innerHTML = '<div class="empty-state">加载中...</div>';
+    try {
+      const r = await api('/api/settings');
+      const current = r.mapVersion;
+      state.mapVersion = current;
+      box.innerHTML = Object.keys(MAP_VERSION_META).map(v => {
+        const m = MAP_VERSION_META[v];
+        const active = v === current;
+        return `<div class="map-version-card ${active ? 'active' : ''}">
+          <img class="map-version-thumb" src="${withSharecode(m.file)}" alt="">
+          <div class="map-version-info">
+            <div class="map-version-name">${m.name} ${active ? '<span class="map-version-badge">使用中</span>' : ''}</div>
+            <div class="map-version-desc">${m.desc}</div>
+            <div class="map-version-res">分辨率 ${m.res}</div>
+          </div>
+          ${active ? '' : `<button class="btn btn-ghost btn-sm" data-mapver="${v}">切换</button>`}
+        </div>`;
+      }).join('');
+      box.querySelectorAll('[data-mapver]').forEach(b => b.addEventListener('click', () => switchMapVersion(b.dataset.mapver)));
+    } catch (e) { box.innerHTML = `<div class="empty-state">${escapeHtml(e.message)}</div>`; }
+  }
+  async function switchMapVersion(version) {
+    if (!await askConfirm(`确定切换到底图「${MAP_VERSION_META[version]?.name || version}」吗？所有访客看到的地图会立即更新。`, { danger: false, okText: '切换', cancelText: '取消' })) return;
+    try {
+      const r = await api('/api/admin/settings/map-version', { method: 'POST', body: { version } });
+      applyMapImage(r.map.file);
+      state.mapVersion = version;
+      toast(`已切换到${MAP_VERSION_META[version].name}`, 'ok');
+      await loadMapSettings();
+    } catch (e) { $('mapSettingsError').textContent = e.message; toast(e.message, 'err'); }
+  }
+
   /* ---------------- 事件绑定 ---------------- */
   function bindEvents() {
     $('btnLogin').addEventListener('click', () => openAuth('login'));
@@ -461,10 +567,13 @@
     // 管理员后台 tab 切换
     document.querySelectorAll('.admin-tab').forEach(t => t.addEventListener('click', () => {
       document.querySelectorAll('.admin-tab').forEach(x => x.classList.toggle('active', x === t));
-      const isSpots = t.dataset.adminTab === 'spots';
-      $('adminPanelSpots').style.display = isSpots ? 'block' : 'none';
-      $('adminPanelUsers').style.display = isSpots ? 'none' : 'block';
-      if (isSpots) loadAdminSpots(); else loadAdminUsers();
+      const tab = t.dataset.adminTab;
+      $('adminPanelSpots').style.display = tab === 'spots' ? 'block' : 'none';
+      $('adminPanelUsers').style.display = tab === 'users' ? 'block' : 'none';
+      $('adminPanelMap').style.display = tab === 'map' ? 'block' : 'none';
+      if (tab === 'spots') loadAdminSpots();
+      else if (tab === 'users') loadAdminUsers();
+      else if (tab === 'map') loadMapSettings();
     }));
     document.querySelectorAll('.filter-btn').forEach(b => b.addEventListener('click', () => {
       document.querySelectorAll('.filter-btn').forEach(x => x.classList.toggle('active', x === b));
@@ -596,8 +705,8 @@
         state.pendingCoords = null;
         await loadSpots();
         // 询问是否查看审核进度
-        setTimeout(() => {
-          if (confirm('机位已提交审核！\n\n是否现在查看「我的机位」审核进度？')) openMySpots();
+        setTimeout(async () => {
+          if (await askConfirm('机位已提交审核！是否现在查看「我的机位」审核进度？', { okText: '去查看', cancelText: '稍后', danger: false })) openMySpots();
         }, 400);
       } catch (err) {
         $('addError').textContent = err.message;
@@ -619,7 +728,7 @@
 
   /* ---------------- 启动 ---------------- */
   async function init() {
-    initMap();
+    await initMap();
     bindEvents();
     try {
       const r = await api('/api/auth/me');

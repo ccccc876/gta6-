@@ -29,12 +29,15 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
+// 信任反向代理（WorkBuddy 分享链接等），让 req.secure 能正确识别 https
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SPOTS_FILE = path.join(DATA_DIR, 'spots.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
+const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 const UPLOADS_DIR = path.join(ROOT, 'public', 'uploads');
 const VIOLATION_LIMIT = 3; // 违规次数达到该值自动封禁
 
@@ -60,6 +63,14 @@ function writeJSON(file, data) {
 let users = readJSON(USERS_FILE, []);
 let spots = readJSON(SPOTS_FILE, []);
 let sessions = readJSON(SESSIONS_FILE, {});
+// 底图版本设置：默认使用超清卫星版 v3
+const MAP_VERSIONS = {
+  v1: { id: 'v1', name: '经典版', file: '/assets/leonida-map-v1.jpg', width: 3200, height: 4377, desc: '原 3200×4377 地图' },
+  v2: { id: 'v2', name: '官方高清版', file: '/assets/leonida-map-v2.jpg', width: 5775, height: 7900, desc: 'Rockstar 官方 5775×7900 地图，放大更清晰' },
+  v3: { id: 'v3', name: '超清卫星版', file: '/assets/leonida-map-v3.jpg', width: 8704, height: 11264, desc: 'GTADB 超清卫星影像 8704×11264，建筑与道路细节最丰富（推荐）' }
+};
+let settings = readJSON(SETTINGS_FILE, {});
+if (!MAP_VERSIONS[settings.mapVersion]) settings.mapVersion = 'v3';
 
 /* ---------------- 数据迁移（兼容旧数据） ---------------- */
 const scrypt = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString('hex');
@@ -239,6 +250,22 @@ const upload = multer({
   }
 });
 
+/* ---------------- 会话 Cookie 配置 ----------------
+ * WorkBuddy 分享链接在跨站 iframe 中运行，浏览器对 SameSite=Lax 的 cookie
+ * 不会随 iframe 发起的跨站请求发送，导致登录后每个 API 都被判定为未登录。
+ * - https（线上/分享链接）：SameSite=None + Secure，跨站 iframe 可携带
+ * - http（本地 localhost）：SameSite=Lax，避免 Secure cookie 在 http 下无法保存
+ */
+function sessionCookieOptions(req) {
+  const secure = !!req.secure;
+  return {
+    httpOnly: true,
+    sameSite: secure ? 'none' : 'lax',
+    secure: secure,
+    maxAge: 30 * 86400000
+  };
+}
+
 /* ---------------- 认证 API ---------------- */
 app.post('/api/auth/register', (req, res) => {
   const { username, password } = req.body || {};
@@ -261,7 +288,7 @@ app.post('/api/auth/register', (req, res) => {
   const token = crypto.randomBytes(32).toString('hex');
   sessions[token] = { userId: user.id, createdAt: Date.now() };
   writeJSON(SESSIONS_FILE, sessions);
-  res.cookie('gta6_session', token, { httpOnly: true, sameSite: 'lax', maxAge: 30 * 86400000 });
+  res.cookie('gta6_session', token, sessionCookieOptions(req));
   res.json({ user: safeUser(user) });
 });
 
@@ -277,20 +304,26 @@ app.post('/api/auth/login', (req, res) => {
   const token = crypto.randomBytes(32).toString('hex');
   sessions[token] = { userId: user.id, createdAt: Date.now() };
   writeJSON(SESSIONS_FILE, sessions);
-  res.cookie('gta6_session', token, { httpOnly: true, sameSite: 'lax', maxAge: 30 * 86400000 });
+  res.cookie('gta6_session', token, sessionCookieOptions(req));
   res.json({ user: safeUser(user) });
 });
 
 app.post('/api/auth/logout', (req, res) => {
   const token = req.cookies?.gta6_session;
   if (token && sessions[token]) { delete sessions[token]; writeJSON(SESSIONS_FILE, sessions); }
-  res.clearCookie('gta6_session');
+  const co = sessionCookieOptions(req);
+  res.clearCookie('gta6_session', { sameSite: co.sameSite, secure: co.secure, httpOnly: true });
   res.json({ ok: true });
 });
 
 app.get('/api/auth/me', (req, res) => {
   const user = getSessionUser(req);
   res.json({ user: user ? safeUser(user) : null });
+});
+
+// 公开：当前底图版本配置（所有访客加载地图时读取）
+app.get('/api/settings', (req, res) => {
+  res.json({ mapVersion: settings.mapVersion, map: MAP_VERSIONS[settings.mapVersion] });
 });
 
 /* ---------------- 机位 API ---------------- */
@@ -367,6 +400,15 @@ app.post('/api/spots/:id/like', requireAuth, (req, res) => {
 });
 
 /* ---------------- 管理员 API ---------------- */
+
+// 管理员：切换底图版本（v1 经典 / v2 官方高清 / v3 超清卫星）
+app.post('/api/admin/settings/map-version', requireAdmin, (req, res) => {
+  const version = (req.body?.version || '').trim();
+  if (!MAP_VERSIONS[version]) return res.status(400).json({ error: '未知的底图版本' });
+  settings.mapVersion = version;
+  writeJSON(SETTINGS_FILE, settings);
+  res.json({ ok: true, mapVersion: version, map: MAP_VERSIONS[version] });
+});
 app.get('/api/admin/stats', requireAdmin, (req, res) => {
   res.json({
     players: users.filter(u => u.role === 'user').length,

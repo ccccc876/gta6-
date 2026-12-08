@@ -4,8 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LEONIDA 机位地图 · GTA6 拍照留言系统</title>
-  <link rel="stylesheet" href="/vendor/leaflet.css">
-  <link rel="stylesheet" href="/style.css">
+  <script>
+  // WorkBuddy 分享链接要求每个资源请求都带 sharecode，否则被代理拦截。
+  // 初始 HTML 里的资源标签由浏览器直接加载，JS 无法改动加载自己的标签，
+  // 因此在解析阶段用 document.write 动态补上 sharecode。
+  (function () {
+    var sc = '';
+    try { sc = new URLSearchParams(location.search).get('sharecode') || ''; } catch (e) {}
+    var q = sc ? '?sharecode=' + encodeURIComponent(sc) : '';
+    document.write('<link rel="stylesheet" href="/vendor/leaflet.css' + q + '">');
+    document.write('<link rel="stylesheet" href="/style.css' + q + '">');
+  })();
+  </script>
 </head>
 <body>
   <!-- 顶栏 -->
@@ -186,6 +196,7 @@
       <div class="admin-tabs">
         <button class="admin-tab active" data-admin-tab="spots">机位审核</button>
         <button class="admin-tab" data-admin-tab="users">玩家账号</button>
+        <button class="admin-tab" data-admin-tab="map">地图设置</button>
       </div>
       <div class="admin-panel" id="adminPanelSpots">
         <div class="admin-filter">
@@ -198,6 +209,14 @@
       </div>
       <div class="admin-panel" id="adminPanelUsers" style="display:none">
         <div class="admin-list" id="adminUserList"><div class="empty-state">加载中...</div></div>
+      </div>
+      <div class="admin-panel" id="adminPanelMap" style="display:none">
+        <div class="map-settings">
+          <h3>🗺️ 底图版本</h3>
+          <p class="map-settings-tip">切换后所有访客看到的地图底图会立即更新，机位标记位置保持不变。两个版本都已保留，可随时切回。</p>
+          <div id="mapVersionList" class="map-version-list"></div>
+          <div class="form-error" id="mapSettingsError"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -239,10 +258,32 @@
     </div>
   </div>
 
+  <!-- 通用确认弹窗（替代原生 confirm，兼容 iframe 沙箱预览） -->
+  <div class="modal-backdrop" id="confirmModal" style="display:none">
+    <div class="modal reject-modal">
+      <button class="modal-close" data-close="confirmModal">×</button>
+      <div class="modal-heading">
+        <h2>请确认</h2>
+        <p id="confirmMessage"></p>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-ghost btn-block" id="btnConfirmCancel">取消</button>
+        <button class="btn btn-danger btn-block" id="btnConfirmOk">确定</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div class="toast" id="toast"></div>
 
-  <script src="/vendor/leaflet.js"></script>
-  <script src="/app.js"></script>
+  <script>
+  (function () {
+    var sc = '';
+    try { sc = new URLSearchParams(location.search).get('sharecode') || ''; } catch (e) {}
+    var q = sc ? '?sharecode=' + encodeURIComponent(sc) : '';
+    document.write('<script src="/vendor/leaflet.js' + q + '"><\/script>');
+    document.write('<script src="/app.js' + q + '"><\/script>');
+  })();
+  </script>
 </body>
 </html>

@@ -1,29 +1,28 @@
 @echo off
-chcp 65001 >nul
 cd /d "%~dp0"
 echo ============================================
-echo   GTA6 LEONIDA 机位地图 - 启动脚本
+echo   GTA6 LEONIDA PHOTO MAP - LOCAL SERVER
 echo ============================================
 echo.
 
 netstat -ano | findstr ":3000" | findstr "LISTENING" >nul 2>&1
 if %errorlevel% equ 0 (
-  echo [提示] 3000 端口已被占用，服务可能已在运行。
-  echo 请直接访问 http://localhost:3000
+  echo [INFO] Port 3000 is in use. Server may already be running.
+  echo        Open http://localhost:3000 in your browser.
   echo.
   pause
   exit /b
 )
 
-echo 正在启动服务...
-start "GTA6地图服务" /min cmd /c "node server.js > server.log 2>&1"
+echo Starting server...
+start "GTA6-Map-Server" /min cmd /c "node server.js > server.log 2>&1"
 timeout /t 3 /nobreak >nul
 
-curl -s -o nul -w "服务状态: HTTP %%{http_code}\n" http://localhost:3000/ 2>nul
+curl -s -o nul -w "HTTP status: %%{http_code}\n" http://localhost:3000/ 2>nul
 if %errorlevel% neq 0 (
-  echo [警告] 服务可能未正常启动，请查看 server.log
+  echo [WARN] Server did not respond. Please check server.log
 ) else (
-  echo 启动成功！请在浏览器访问 http://localhost:3000
+  echo [OK] Started! Open http://localhost:3000 in your browser.
 )
 echo.
 pause
