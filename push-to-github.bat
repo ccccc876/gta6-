@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 echo ============================================
 echo   Push GTA6 Photo Map to GitHub
-echo   Repo: https://github.com/ccccc876/GTAG6
+echo   Repo: https://github.com/ccccc876/gta6-
 echo ============================================
 echo.
 
@@ -20,11 +20,11 @@ if errorlevel 1 (
 
 REM --- Make sure origin points to the right repo ---
 echo [1/4] Checking remote "origin" ...
-git remote set-url origin https://github.com/ccccc876/GTAG6.git >nul 2>&1
+git remote set-url origin https://github.com/ccccc876/gta6-.git >nul 2>&1
 if errorlevel 1 (
-    git remote add origin https://github.com/ccccc876/GTAG6.git
+    git remote add origin https://github.com/ccccc876/gta6-.git
 )
-echo        Remote: https://github.com/ccccc876/GTAG6.git
+echo        Remote: https://github.com/ccccc876/gta6-.git
 
 REM --- Stage changes (node_modules is excluded by .gitignore) ---
 echo [2/4] Staging changes ...
@@ -71,7 +71,7 @@ if errorlevel 1 (
 echo.
 echo ============================================
 echo   SUCCESS! Code is now on GitHub:
-echo   https://github.com/ccccc876/GTAG6
+echo   https://github.com/ccccc876/gta6-
 echo ============================================
 echo.
 pause
